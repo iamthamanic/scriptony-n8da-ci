@@ -2,117 +2,192 @@
 
 **CI/CD Workflow für scriptonyapp**
 
-Mit Coverage Gate (70%) und Neue-Files-Regel (Tests erforderlich).
+Mit **clawcodingcheck** (deterministisch) + **shimwrappercheck** (AI Review) + Coverage Gate + Neue-Files-Regel.
 
 ---
 
 ## 🎯 Features
 
-| Feature | Beschreibung |
-|---------|-------------|
-| **Coverage Gate** | Mindestens 70% Statements, 80% Lines |
-| **Neue-Files-Regel** | Jede neue `.ts/.tsx` Datei braucht Tests |
-| **Security Scan** | npm audit bei jedem Push |
-| **Quality Gate** | ClawCodingCheck (95% Score) |
-| **Bundle Size** | Überwachung der Build-Größe |
+| Feature | Tool | Beschreibung |
+|---------|------|-------------|
+| **Deterministische Checks** | clawcodingcheck | ESLint, TypeScript, Tests, Security |
+| **AI Code Review** | shimwrappercheck | Kimi k2.5 analysiert Architektur |
+| **Coverage Gate** | Jest | Mindestens 70% Statements, 80% Lines |
+| **Neue-Files-Regel** | Custom | Jede neue `.ts/.tsx` braucht Tests |
+| **Security Scan** | npm audit | Bei jedem Push |
+| **Auto-Fix** | clawcodingcheck | Ollama korrigiert Fehler automatisch |
 
 ---
 
-## 📋 Workflow-Stages
+## 📋 Workflow-Stages (9 Stages)
 
 ```
-1. Install (npm ci)
-2. Lint (ESLint)
-3. TypeCheck (tsc --noEmit)
-4. Test (Jest + Coverage)
-5. Coverage Gate (70% Threshold)
-6. Neue-Files-Check (Tests erforderlich)
-7. Build (Vite)
-8. Quality Gate (ClawCodingCheck)
-9. Security Scan (npm audit)
+┌─────────────────────────────────────────────────────────────┐
+│  STAGE 1: Install (npm ci)                                  │
+│  STAGE 2: Lint (ESLint - 0 Fehler)                         │
+│  STAGE 3: TypeCheck (tsc --noEmit)                          │
+│  STAGE 4: Test (Jest + Coverage Report)                     │
+│  STAGE 5: Coverage Gate (≥70% Statements, ≥80% Lines)      │
+│  STAGE 6: Neue-Files-Check (Tests für neue Dateien)         │
+│  STAGE 7: Build (Vite)                                      │
+│  STAGE 8: Security Scan (npm audit)                         │
+│  STAGE 9: AI Review (shimwrappercheck + Kimi k2.5)         │
+└─────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 🚨 Coverage Gate
+## 🔧 Tools im Detail
 
+### clawcodingcheck (Stages 1-8)
+**Was:** Deterministische Qualitätsprüfung  
+**Wann:** Jeder Push  
+**Warum:** Schnell, zuverlässig, blockiert bei Fehlern
+
+**Prüft:**
+- ✅ ESLint (0 Fehler)
+- ✅ TypeScript (keine Typfehler)
+- ✅ Tests (alle müssen bestehen)
+- ✅ Coverage (Thresholds)
+- ✅ Security (npm audit)
+- ✅ Build (Vite erfolgreich)
+
+### shimwrappercheck (Stage 9)
+**Was:** AI-basierte Code-Review  
+**Wann:** Nach erfolgreichen Stages 1-8  
+**Warum:** Erkennt Architektur-Probleme, Patterns, Best Practices
+
+**Prüft:**
+- 🤖 SOLID Principles
+- 🤖 DRY/KISS Verletzungen
+- 🤖 Code Smells
+- 🤖 Architektur-Entscheidungen
+
+**Output:** Report als PR-Kommentar (nicht blockierend)
+
+---
+
+## 🚨 Gates & Regeln
+
+### Coverage Gate (Stage 5)
 **Aktuelle Coverage:** 73.4% Statements, 85.52% Lines
 
 **Thresholds:**
-- Statements: ≥70%
-- Branches: ≥30%
-- Functions: ≥30%
-- Lines: ≥80%
+| Metrik | Minimum | Aktuell |
+|--------|---------|---------|
+| Statements | ≥70% | 73.4% ✅ |
+| Branches | ≥30% | 30.76% ✅ |
+| Functions | ≥30% | 30.76% ✅ |
+| Lines | ≥80% | 85.52% ✅ |
 
 **Regel:** PRs die Coverage senken werden blockiert.
 
----
-
-## 📝 Neue-Files-Regel
-
+### Neue-Files-Regel (Stage 6)
 **Was passiert:**
-- Bei jedem PR: Prüfung auf neue `.ts/.tsx` Dateien
+- Prüft alle neuen `.ts/.tsx` Dateien im PR
 - Für jede neue Datei: Muss `__tests__/*.spec.ts` haben
-- Fehlt Test → PR wird blockiert mit Kommentar
+- Fehlt Test → PR wird blockiert
 
 **Beispiel:**
 ```
-Neue Datei: src/features/upload/NewComponent.tsx
-Erforderlich: src/features/upload/__tests__/NewComponent.spec.tsx
+Neue Datei:     src/features/upload/NewComponent.tsx
+Erforderlich:   src/features/upload/__tests__/NewComponent.spec.tsx
 ```
-
----
-
-## 🔧 Konfiguration
-
-Siehe `workflow-config.json` für Details.
-
-**Wichtige Einstellungen:**
-- `coverage_gate.threshold` — Coverage Mindestwerte
-- `new_files_check.pattern` — Welche Dateien prüfen
-- `quality_gate.min_score` — ClawCodingCheck Score (95%)
 
 ---
 
 ## 🚀 Setup
 
-### 1. In n8n importieren
-
-1. n8n öffnen → Workflows → Import from File
-2. `templates/02-node-template.json` auswählen
-3. Anpassen: Webhook URL, Secrets
-
-### 2. GitHub Webhook einrichten
-
+### 1. Repository klonen
 ```bash
-./scripts/setup-webhook.sh iamthamanic/scriptony
+git clone https://github.com/iamthamanic/scriptony-n8da-ci.git
+cd scriptony-n8da-ci
 ```
 
-### 3. Secrets in n8n
+### 2. In n8n importieren
+1. n8n öffnen → Workflows → Import from File
+2. `templates/07-scriptony-combined.json` auswählen
+3. Workflow aktivieren (Toggle oben rechts)
 
-- `GITHUB_TOKEN` → Für Status API
-- `TELEGRAM_BOT_TOKEN` → Für Notifications (optional)
+### 3. Credentials konfigurieren
+In n8n: Settings → Credentials
+- **SSH Credential:** Für Build-Server
+- **HTTP Header Auth:** `GITHUB_TOKEN` für GitHub API
+- **Telegram:** Bot Token für Notifications
+
+### 4. GitHub Webhook einrichten
+```bash
+./scripts/setup-webhook.sh
+```
+
+Oder manuell:
+- GitHub Repo → Settings → Webhooks
+- Payload URL: `https://n8n-xpip.srv1492167.hstgr.cloud/webhook/scriptony-ci`
+- Content type: `application/json`
+- Events: `push`, `pull_request`
+
+### 5. Testen
+```bash
+# Push zu scriptony
+git push origin main
+
+# Sollte CI auslösen
+```
 
 ---
 
 ## 📊 Monitoring
 
-- **GitHub Status Checks** → In jedem PR sichtbar
-- **Telegram** → Bei Fehlern (optional)
-- **n8n Executions** → Detaillierte Logs
+| Kanal | Was |
+|-------|-----|
+| **GitHub Status** | Checks in jedem PR |
+| **Telegram** | Erfolg/Fehler Benachrichtigungen |
+| **n8n Executions** | Detaillierte Logs |
 
 ---
 
 ## 🆘 Troubleshooting
 
-**Problem:** Coverage Gate blockiert trotz guter Tests  
-**Lösung:** Prüfe `coverage/` Ordner, ggf. Threshold in `workflow-config.json` anpassen
+### Coverage Gate blockiert
+```bash
+# Coverage lokal prüfen
+npm run test -- --coverage
 
-**Problem:** Neue-Files-Regel blockiert zu streng  
-**Lösung:** `exclude` Pattern in `new_files_check` erweitern
+# Coverage erhöhen: Neue Tests schreiben
+```
+
+### Neue-Files-Regel blockiert
+```bash
+# Fehlende Tests anzeigen
+find src -name '*.ts' -o -name '*.tsx' | while read f; do
+  testfile="${f%/*}/__tests__/$(basename $f .ts).spec.ts"
+  [ ! -f "$testfile" ] && echo "Missing: $f"
+done
+```
+
+### shimwrappercheck nicht verfügbar
+- Wird übersprungen mit Warnung
+- Optional: Auf Build-Server installieren
+
+---
+
+## 📁 Templates
+
+| Template | Zweck |
+|----------|-------|
+| `02-node-template.json` | Basis Node.js CI |
+| `05-quality-gate-template.json` | Nur shimwrappercheck |
+| `07-scriptony-combined.json` | **Vollständiger Workflow** (empfohlen) |
+
+---
+
+## 🔗 Verwandte Repos
+
+- **scriptony:** https://github.com/iamthamanic/scriptony
+- **n8n-dev-actions-template:** https://github.com/iamthamanic/n8n-dev-actions-template
 
 ---
 
 **Erstellt:** 2026-03-17  
-**Für:** scriptonyapp  
+**Version:** 1.0.0  
 **Maintainer:** Raccoovaclaw

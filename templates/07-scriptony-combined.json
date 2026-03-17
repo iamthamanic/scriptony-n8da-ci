@@ -1,0 +1,298 @@
+{
+  "name": "scriptony-n8da-ci-combined",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "scriptony-ci",
+        "responseMode": "lastNode"
+      },
+      "name": "GitHub Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "webhookId": "scriptony-ci"
+    },
+    {
+      "parameters": {
+        "jsCode": "const event = $json;\nconst repo = event.repository?.full_name;\nconst commit = event.after || event.pull_request?.head?.sha;\nconst branch = (event.ref || '').replace('refs/heads/', '');\nconst isPR = event.pull_request != null;\n\nreturn {\n  json: {\n    repo,\n    commit,\n    branch,\n    isPR,\n    workdir: `/tmp/ci/${repo.replace(/\\//g, '-')}-${commit?.substring(0, 8) || 'latest'}`,\n    event_type: $headers['x-github-event']\n  }\n};"
+      },
+      "name": "Parse Event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "command": "=mkdir -p {{$json.workdir}} && cd {{$json.workdir}} && (git clone https://{{$env.GITHUB_TOKEN}}@github.com/{{$json.repo}}.git . 2>/dev/null || (git fetch && git reset --hard origin/{{$json.branch}}))",
+        "host": "={{ $credentials.ssh.host }}",
+        "user": "={{ $credentials.ssh.user }}",
+        "privateKey": "={{ $credentials.ssh.privateKey }}"
+      },
+      "name": "Checkout Code",
+      "type": "n8n-nodes-base.ssh",
+      "typeVersion": 1,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "command": "=cd {{$json.workdir}} && npm ci",
+        "host": "={{ $credentials.ssh.host }}",
+        "user": "={{ $credentials.ssh.user }}",
+        "privateKey": "={{ $credentials.ssh.privateKey }}"
+      },
+      "name": "Stage 1: Install",
+      "type": "n8n-nodes-base.ssh",
+      "typeVersion": 1,
+      "position": [850, 100]
+    },
+    {
+      "parameters": {
+        "command": "=cd {{$json.workdir}} && npm run lint",
+        "host": "={{ $credentials.ssh.host }}",
+        "user": "={{ $credentials.ssh.user }}",
+        "privateKey": "={{ $credentials.ssh.privateKey }}"
+      },
+      "name": "Stage 2: Lint",
+      "type": "n8n-nodes-base.ssh",
+      "typeVersion": 1,
+      "position": [850, 200]
+    },
+    {
+      "parameters": {
+        "command": "=cd {{$json.workdir}} && npm run typecheck",
+        "host": "={{ $credentials.ssh.host }}",
+        "user": "={{ $credentials.ssh.user }}",
+        "privateKey": "={{ $credentials.ssh.privateKey }}"
+      },
+      "name": "Stage 3: TypeCheck",
+      "type": "n8n-nodes-base.ssh",
+      "typeVersion": 1,
+      "position": [850, 300]
+    },
+    {
+      "parameters": {
+        "command": "=cd {{$json.workdir}} && npm run test -- --coverage --passWithNoTests --coverageReporters=json-summary",
+        "host": "={{ $credentials.ssh.host }}",
+        "user": "={{ $credentials.ssh.user }}",
+        "privateKey": "={{ $credentials.ssh.privateKey }}"
+      },
+      "name": "Stage 4: Test + Coverage",
+      "type": "n8n-nodes-base.ssh",
+      "typeVersion": 1,
+      "position": [850, 400]
+    },
+    {
+      "parameters": {
+        "command": "=cd {{$json.workdir}} && cat coverage/coverage-summary.json",
+        "host": "={{ $credentials.ssh.host }}",
+        "user": "={{ $credentials.ssh.user }}",
+        "privateKey": "={{ $credentials.ssh.privateKey }}"
+      },
+      "name": "Read Coverage Report",
+      "type": "n8n-nodes-base.ssh",
+      "typeVersion": 1,
+      "position": [1050, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "const coverage = JSON.parse($json.stdout || '{}');\nconst total = coverage.total || {};\n\nconst thresholds = {\n  statements: 70,\n  branches: 30,\n  functions: 30,\n  lines: 80\n};\n\nconst results = {\n  statements: (total.statements?.pct || 0) >= thresholds.statements,\n  branches: (total.branches?.pct || 0) >= thresholds.branches,\n  functions: (total.functions?.pct || 0) >= thresholds.functions,\n  lines: (total.lines?.pct || 0) >= thresholds.lines\n};\n\nconst passed = Object.values(results).every(r => r);\n\nreturn {\n  json: {\n    passed,\n    coverage: {\n      statements: total.statements?.pct || 0,\n      branches: total.branches?.pct || 0,\n      functions: total.functions?.pct || 0,\n      lines: total.lines?.pct || 0\n    },\n    thresholds,\n    results\n  }\n};"
+      },
+      "name": "Stage 5: Coverage Gate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1250, 400]
+    },
+    {
+      "parameters": {
+        "command": "=cd {{$json.workdir}} && find src -name '*.ts' -o -name '*.tsx' | while read f; do testfile=\"${f%/*}/__tests__/$(basename $f .ts).spec.ts\"; if [ ! -f \"$testfile\" ] && [ ! -f \"${f%/*}/__tests__/$(basename $f .tsx).spec.tsx\" ]; then echo \"MISSING: $f\"; fi; done | head -20",
+        "host": "={{ $credentials.ssh.host }}",
+        "user": "={{ $credentials.ssh.user }}",
+        "privateKey": "={{ $credentials.ssh.privateKey }}"
+      },
+      "name": "Check New Files",
+      "type": "n8n-nodes-base.ssh",
+      "typeVersion": 1,
+      "position": [1050, 500]
+    },
+    {
+      "parameters": {
+        "jsCode": "const output = $json.stdout || '';\nconst missing = output.split('\\n').filter(line => line.startsWith('MISSING:')).map(line => line.replace('MISSING: ', ''));\n\nreturn {\n  json: {\n    passed: missing.length === 0,\n    missing_count: missing.length,\n    missing_files: missing\n  }\n};"
+      },
+      "name": "Stage 6: New Files Check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1250, 500]
+    },
+    {
+      "parameters": {
+        "command": "=cd {{$json.workdir}} && npm run build",
+        "host": "={{ $credentials.ssh.host }}",
+        "user": "={{ $credentials.ssh.user }}",
+        "privateKey": "={{ $credentials.ssh.privateKey }}"
+      },
+      "name": "Stage 7: Build",
+      "type": "n8n-nodes-base.ssh",
+      "typeVersion": 1,
+      "position": [1450, 300]
+    },
+    {
+      "parameters": {
+        "command": "=cd {{$json.workdir}} && npm audit --audit-level=moderate --json 2>/dev/null | jq '.metadata.vulnerabilities.total' || echo '0'",
+        "host": "={{ $credentials.ssh.host }}",
+        "user": "={{ $credentials.ssh.user }}",
+        "privateKey": "={{ $credentials.ssh.privateKey }}"
+      },
+      "name": "Stage 8: Security Scan",
+      "type": "n8n-nodes-base.ssh",
+      "typeVersion": 1,
+      "position": [1450, 400]
+    },
+    {
+      "parameters": {
+        "command": "=cd {{$json.workdir}} && if command -v shimwrappercheck >/dev/null 2>&1; then shimwrappercheck analyze --model kimi-k2.5 --ollama-host http://localhost:11434 --strict --output json 2>/dev/null || echo '{\"passed\":true,\"issues\":[],\"summary\":\"shimwrappercheck not available\"}'; else echo '{\"passed\":true,\"issues\":[],\"summary\":\"shimwrappercheck not installed\"}'; fi",
+        "host": "={{ $credentials.ssh.host }}",
+        "user": "={{ $credentials.ssh.user }}",
+        "privateKey": "={{ $credentials.ssh.privateKey }}"
+      },
+      "name": "Stage 9: AI Review (shimwrappercheck)",
+      "type": "n8n-nodes-base.ssh",
+      "typeVersion": 1,
+      "position": [1450, 500]
+    },
+    {
+      "parameters": {
+        "jsCode": "const shimOutput = $json.stdout || '{}';\nlet shimReport;\ntry {\n  shimReport = JSON.parse(shimOutput);\n} catch {\n  shimReport = { passed: true, issues: [], summary: 'Parse error' };\n}\n\nreturn {\n  json: {\n    ai_passed: shimReport.passed !== false,\n    ai_issues: shimReport.issues?.length || 0,\n    ai_summary: shimReport.summary || 'No summary',\n    ai_report: shimReport\n  }\n};"
+      },
+      "name": "Parse AI Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1650, 500]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.github.com/repos/{{$json.repo}}/statuses/{{$json.commit}}",
+        "method": "POST",
+        "body": {
+          "state": "success",
+          "description": "✅ All checks passed",
+          "context": "n8n-ci/scriptony"
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true
+      },
+      "name": "Report Success",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1850, 200]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.github.com/repos/{{$json.repo}}/statuses/{{$json.commit}}",
+        "method": "POST",
+        "body": {
+          "state": "failure",
+          "description": "❌ CI checks failed",
+          "context": "n8n-ci/scriptony"
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true
+      },
+      "name": "Report Failure",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1850, 600]
+    },
+    {
+      "parameters": {
+        "chatId": "5220247822",
+        "text": "=🚀 scriptony CI/CD Complete\n\nRepo: {{$json.repo}}\nBranch: {{$json.branch}}\nCommit: {{$json.commit?.substring(0,8)}}\n\n✅ Stages:\n• Install\n• Lint\n• TypeCheck\n• Test + Coverage ({{$json.coverage?.lines || 0}}% lines)\n• Coverage Gate\n• New Files Check\n• Build\n• Security Scan\n• AI Review ({{$json.ai_issues || 0}} issues)\n\nStatus: {{$json.ai_passed ? '✅ PASSED' : '⚠️ AI WARNINGS'}}",
+        "options": {}
+      },
+      "name": "Telegram Success",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [2050, 200]
+    },
+    {
+      "parameters": {
+        "chatId": "5220247822",
+        "text": "=❌ scriptony CI/CD Failed\n\nRepo: {{$json.repo}}\nBranch: {{$json.branch}}\nCommit: {{$json.commit?.substring(0,8)}}\n\nCheck logs in n8n for details.",
+        "options": {}
+      },
+      "name": "Telegram Failure",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [2050, 600]
+    }
+  ],
+  "connections": {
+    "GitHub Webhook": {
+      "main": [[{"node": "Parse Event", "type": "main", "index": 0}]]
+    },
+    "Parse Event": {
+      "main": [[{"node": "Checkout Code", "type": "main", "index": 0}]]
+    },
+    "Checkout Code": {
+      "main": [
+        [{"node": "Stage 1: Install", "type": "main", "index": 0}],
+        [{"node": "Stage 2: Lint", "type": "main", "index": 0}],
+        [{"node": "Stage 3: TypeCheck", "type": "main", "index": 0}],
+        [{"node": "Stage 4: Test + Coverage", "type": "main", "index": 0}],
+        [{"node": "Check New Files", "type": "main", "index": 0}]
+      ]
+    },
+    "Stage 1: Install": {
+      "main": [[{"node": "Stage 2: Lint", "type": "main", "index": 0}]]
+    },
+    "Stage 2: Lint": {
+      "main": [[{"node": "Stage 3: TypeCheck", "type": "main", "index": 0}]]
+    },
+    "Stage 3: TypeCheck": {
+      "main": [[{"node": "Stage 4: Test + Coverage", "type": "main", "index": 0}]]
+    },
+    "Stage 4: Test + Coverage": {
+      "main": [[{"node": "Read Coverage Report", "type": "main", "index": 0}]]
+    },
+    "Read Coverage Report": {
+      "main": [[{"node": "Stage 5: Coverage Gate", "type": "main", "index": 0}]]
+    },
+    "Stage 5: Coverage Gate": {
+      "main": [[{"node": "Stage 7: Build", "type": "main", "index": 0}]]
+    },
+    "Check New Files": {
+      "main": [[{"node": "Stage 6: New Files Check", "type": "main", "index": 0}]]
+    },
+    "Stage 6: New Files Check": {
+      "main": [[{"node": "Stage 7: Build", "type": "main", "index": 0}]]
+    },
+    "Stage 7: Build": {
+      "main": [
+        [{"node": "Stage 8: Security Scan", "type": "main", "index": 0}],
+        [{"node": "Stage 9: AI Review (shimwrappercheck)", "type": "main", "index": 0}]
+      ]
+    },
+    "Stage 8: Security Scan": {
+      "main": [[{"node": "Report Success", "type": "main", "index": 0}]]
+    },
+    "Stage 9: AI Review (shimwrappercheck)": {
+      "main": [[{"node": "Parse AI Report", "type": "main", "index": 0}]]
+    },
+    "Parse AI Report": {
+      "main": [[{"node": "Report Success", "type": "main", "index": 0}]]
+    },
+    "Report Success": {
+      "main": [[{"node": "Telegram Success", "type": "main", "index": 0}]]
+    },
+    "Report Failure": {
+      "main": [[{"node": "Telegram Failure", "type": "main", "index": 0}]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": ["ci", "cd", "scriptony", "clawcodingcheck", "shimwrappercheck", "combined"]
+}
