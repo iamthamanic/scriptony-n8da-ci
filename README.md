@@ -1,163 +1,118 @@
-# n8n Dev Actions Template
+# scriptony-n8da-ci
 
-**Deterministische CI/CD Workflows für alle Projekte**
+**CI/CD Workflow für scriptonyapp**
 
-Dieses Repository ist ein **GitHub Template**. Für jedes neue Projekt:
-
-1. **Template verwenden** → "Use this template" → "Create a new repository"
-2. **Anpassen** → `workflow-config.json` editieren
-3. **Importieren** → JSON in n8n importieren
-4. **Fertig** → Webhook aktivieren
+Mit Coverage Gate (70%) und Neue-Files-Regel (Tests erforderlich).
 
 ---
 
-## 📁 Repository-Struktur
+## 🎯 Features
+
+| Feature | Beschreibung |
+|---------|-------------|
+| **Coverage Gate** | Mindestens 70% Statements, 80% Lines |
+| **Neue-Files-Regel** | Jede neue `.ts/.tsx` Datei braucht Tests |
+| **Security Scan** | npm audit bei jedem Push |
+| **Quality Gate** | ClawCodingCheck (95% Score) |
+| **Bundle Size** | Überwachung der Build-Größe |
+
+---
+
+## 📋 Workflow-Stages
 
 ```
-n8n-dev-actions-template/
-├── 📄 README.md                          # Diese Datei
-├── 📄 DETERMINISTIC_WORKFLOW.md          # Schritt-für-Schritt Anleitung
-├── 📄 workflow-config.json               # Konfiguration für dieses Projekt
-├── 📁 templates/                         # n8n Workflow JSONs
-│   ├── 📄 01-base-template.json          # Basis: Checkout → Build → Test
-│   ├── 📄 02-node-template.json          # Node.js spezifisch
-│   ├── 📄 03-python-template.json        # Python spezifisch
-│   ├── 📄 04-docker-template.json        # Docker Builds
-│   ├── 📄 05-quality-gate-template.json # Mit ShimWrapperCheck
-│   └── 📄 06-deploy-template.json        # Deployment zu VPS
-├── 📁 scripts/                           # Hilfsskripte
-│   ├── 📄 setup-webhook.sh               # GitHub Webhook einrichten
-│   └── 📄 validate-workflow.sh           # Workflow validieren
-└── 📁 docs/                              # Dokumentation
-    ├── 📄 ARCHITECTURE.md                # System-Architektur
-    ├── 📄 TROUBLESHOOTING.md             # Fehlerbehebung
-    └── 📄 SECURITY.md                     # Sicherheitsrichtlinien
+1. Install (npm ci)
+2. Lint (ESLint)
+3. TypeCheck (tsc --noEmit)
+4. Test (Jest + Coverage)
+5. Coverage Gate (70% Threshold)
+6. Neue-Files-Check (Tests erforderlich)
+7. Build (Vite)
+8. Quality Gate (ClawCodingCheck)
+9. Security Scan (npm audit)
 ```
 
 ---
 
-## 🚀 Schnellstart
+## 🚨 Coverage Gate
 
-### 1. Neues Projekt aus Template erstellen
+**Aktuelle Coverage:** 73.4% Statements, 85.52% Lines
 
-```bash
-# Auf GitHub: Use this template → Create new repository
-# Oder via CLI:
-gh repo create mein-projekt --template iamthamanic/n8n-dev-actions-template --public
+**Thresholds:**
+- Statements: ≥70%
+- Branches: ≥30%
+- Functions: ≥30%
+- Lines: ≥80%
+
+**Regel:** PRs die Coverage senken werden blockiert.
+
+---
+
+## 📝 Neue-Files-Regel
+
+**Was passiert:**
+- Bei jedem PR: Prüfung auf neue `.ts/.tsx` Dateien
+- Für jede neue Datei: Muss `__tests__/*.spec.ts` haben
+- Fehlt Test → PR wird blockiert mit Kommentar
+
+**Beispiel:**
+```
+Neue Datei: src/features/upload/NewComponent.tsx
+Erforderlich: src/features/upload/__tests__/NewComponent.spec.tsx
 ```
 
-### 2. Konfiguration anpassen
+---
 
-Editiere `workflow-config.json`:
+## 🔧 Konfiguration
 
-```json
-{
-  "project": {
-    "name": "mein-projekt",
-    "type": "node",
-    "repository": "iamthamanic/mein-projekt"
-  },
-  "workflow": {
-    "template": "02-node-template.json",
-    "stages": ["install", "lint", "test", "build", "quality-gate"]
-  },
-  "notifications": {
-    "telegram": true,
-    "chat_id": "5220247822"
-  }
-}
-```
+Siehe `workflow-config.json` für Details.
 
-### 3. In n8n importieren
+**Wichtige Einstellungen:**
+- `coverage_gate.threshold` — Coverage Mindestwerte
+- `new_files_check.pattern` — Welche Dateien prüfen
+- `quality_gate.min_score` — ClawCodingCheck Score (95%)
+
+---
+
+## 🚀 Setup
+
+### 1. In n8n importieren
 
 1. n8n öffnen → Workflows → Import from File
 2. `templates/02-node-template.json` auswählen
-3. Webhook URL kopieren
-4. In `workflow-config.json` eintragen
+3. Anpassen: Webhook URL, Secrets
 
-### 4. GitHub Webhook aktivieren
+### 2. GitHub Webhook einrichten
 
 ```bash
-./scripts/setup-webhook.sh
+./scripts/setup-webhook.sh iamthamanic/scriptony
 ```
 
----
-
-## 📋 Deterministischer Workflow
-
-**Jedes Mal gleiche Schritte:**
-
-1. **Template klonen** (immer gleicher Startpunkt)
-2. **Konfiguration anpassen** (nur `workflow-config.json`)
-3. **Template auswählen** (passend zum Projekt-Typ)
-4. **In n8n importieren** (JSON → Workflow)
-5. **Webhook einrichten** (GitHub → n8n)
-6. **Testen** (Push auslösen → Ergebnis prüfen)
-7. **Fertig** (läuft automatisch bei jedem Push)
-
-**Details:** Siehe `DETERMINISTIC_WORKFLOW.md`
-
----
-
-## 🛠️ Verfügbare Templates
-
-| Template | Zweck | Enthält |
-|----------|-------|---------|
-| `01-base-template.json` | Alle Projekte | Checkout, Build, Test |
-| `02-node-template.json` | Node.js | npm ci, eslint, jest, build |
-| `03-python-template.json` | Python | pip install, pytest, flake8 |
-| `04-docker-template.json` | Container | docker build, push, scan |
-| `05-quality-gate-template.json` | Code-Review | ShimWrapperCheck + Kimi |
-| `06-deploy-template.json` | Deployment | SSH deploy, health check |
-
----
-
-## 🔧 Anpassung
-
-### Eigene Stages hinzufügen
-
-In `workflow-config.json`:
-
-```json
-{
-  "custom_stages": [
-    {
-      "name": "security-scan",
-      "command": "npm audit --audit-level=high",
-      "fail_on_error": true
-    }
-  ]
-}
-```
-
-### Secrets konfigurieren
-
-In n8n: Settings → Credentials → Add Credential
+### 3. Secrets in n8n
 
 - `GITHUB_TOKEN` → Für Status API
-- `TELEGRAM_BOT_TOKEN` → Für Notifications
-- `SSH_PRIVATE_KEY` → Für Deployment
+- `TELEGRAM_BOT_TOKEN` → Für Notifications (optional)
 
 ---
 
 ## 📊 Monitoring
 
-Alle Workflows loggen zu:
-- **n8n Executions** → In n8n UI sichtbar
-- **GitHub Status** → In PRs als Checks
+- **GitHub Status Checks** → In jedem PR sichtbar
 - **Telegram** → Bei Fehlern (optional)
+- **n8n Executions** → Detaillierte Logs
 
 ---
 
-## 🆘 Support
+## 🆘 Troubleshooting
 
-Bei Problemen:
-1. `docs/TROUBLESHOOTING.md` lesen
-2. `./scripts/validate-workflow.sh` ausführen
-3. Logs in n8n prüfen (Executions → Error)
+**Problem:** Coverage Gate blockiert trotz guter Tests  
+**Lösung:** Prüfe `coverage/` Ordner, ggf. Threshold in `workflow-config.json` anpassen
+
+**Problem:** Neue-Files-Regel blockiert zu streng  
+**Lösung:** `exclude` Pattern in `new_files_check` erweitern
 
 ---
 
-**Template Version:** 1.0.0  
-**Letzte Aktualisierung:** 2026-03-15  
+**Erstellt:** 2026-03-17  
+**Für:** scriptonyapp  
 **Maintainer:** Raccoovaclaw

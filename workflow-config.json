@@ -1,25 +1,28 @@
 {
-  "_comment": "Dies ist die Hauptkonfiguration. Passe diese Werte an dein Projekt an.",
+  "_comment": "CI/CD Workflow für scriptonyapp - mit Coverage Gate und Neue-Files-Regel",
   "project": {
-    "name": "beispiel-projekt",
+    "name": "scriptony",
     "type": "node",
-    "repository": "iamthamanic/beispiel-projekt",
-    "description": "Kurze Beschreibung des Projekts"
+    "repository": "iamthamanic/scriptony",
+    "description": "Scriptony - Creative Writing App mit TypeScript/React"
   },
   "workflow": {
     "template": "02-node-template.json",
     "version": "1.0.0",
     "stages": [
       "install",
-      "lint", 
+      "lint",
+      "typecheck",
       "test",
+      "coverage-gate",
+      "new-files-check",
       "build",
       "quality-gate"
     ],
     "webhook": {
-      "url": "",
+      "url": "https://n8n-xpip.srv1492167.hstgr.cloud/webhook/scriptony-ci",
       "method": "POST",
-      "path": ""
+      "path": "/scriptony-ci"
     },
     "triggers": {
       "push": true,
@@ -28,16 +31,16 @@
     }
   },
   "runner": {
-    "host": "123.456.789.0",
-    "user": "root",
-    "ssh_key": "~/.ssh/id_ed25519",
-    "working_dir": "/opt/ci"
+    "host": "localhost",
+    "user": "node",
+    "working_dir": "/tmp/ci/scriptony"
   },
   "build": {
     "commands": {
       "install": "npm ci",
       "lint": "npm run lint",
-      "test": "npm run test",
+      "typecheck": "npm run typecheck",
+      "test": "npm run test -- --coverage --passWithNoTests",
       "build": "npm run build"
     },
     "artifacts": [
@@ -51,11 +54,32 @@
   },
   "quality_gate": {
     "enabled": true,
-    "tool": "shimwrappercheck",
+    "tool": "clawcodingcheck",
     "model": "kimi-k2.5",
     "ollama_host": "http://localhost:11434",
-    "checks": ["security", "quality", "tests"],
-    "fail_on_error": true
+    "checks": ["security", "quality", "tests", "coverage"],
+    "fail_on_error": true,
+    "min_score": 95
+  },
+  "coverage_gate": {
+    "enabled": true,
+    "threshold": {
+      "statements": 70,
+      "branches": 30,
+      "functions": 30,
+      "lines": 80
+    },
+    "fail_on_decrease": true,
+    "comment_on_pr": true
+  },
+  "new_files_check": {
+    "enabled": true,
+    "pattern": "src/**/*.{ts,tsx}",
+    "exclude": ["**/*.d.ts", "**/types/**"],
+    "require_tests": true,
+    "test_pattern": "**/__tests__/*.spec.{ts,tsx}",
+    "fail_if_missing": true,
+    "comment_template": "⚠️ Neue Dateien ohne Tests gefunden:\n{{files}}\n\nBitte Tests hinzufügen für:\n- {{file_list}}"
   },
   "notifications": {
     "telegram": {
@@ -66,7 +90,7 @@
     },
     "github_status": {
       "enabled": true,
-      "context": "n8n-ci"
+      "context": "n8n-ci/scriptony"
     }
   },
   "secrets": {
@@ -75,43 +99,30 @@
       "key": "GITHUB_TOKEN"
     },
     "telegram_token": {
-      "source": "env", 
+      "source": "env",
       "key": "TELEGRAM_BOT_TOKEN"
-    },
-    "ssh_private_key": {
-      "source": "file",
-      "path": "~/.ssh/id_ed25519"
     }
   },
   "deployment": {
-    "enabled": false,
-    "strategy": "ssh",
-    "target": {
-      "host": "123.456.789.0",
-      "user": "deploy",
-      "path": "/var/www/app"
-    },
-    "commands": [
-      "cd /var/www/app && git pull",
-      "cd /var/www/app && npm install --production",
-      "cd /var/www/app && pm2 restart app"
-    ],
-    "health_check": {
-      "url": "https://app.example.com/health",
-      "timeout": 30
-    }
+    "enabled": false
   },
   "custom_stages": [
     {
       "name": "security-scan",
-      "command": "npm audit --audit-level=high",
+      "command": "npm audit --audit-level=moderate",
       "fail_on_error": true,
       "description": "Prüft auf bekannte Sicherheitslücken"
+    },
+    {
+      "name": "bundle-size-check",
+      "command": "npm run build && du -sh dist/",
+      "fail_on_error": false,
+      "description": "Überprüft Bundle-Größe"
     }
   ],
   "_template_info": {
     "version": "1.0.0",
-    "created": "2026-03-15",
+    "created": "2026-03-17",
     "maintainer": "Raccoovaclaw",
     "docs": "https://github.com/iamthamanic/n8n-dev-actions-template"
   }
